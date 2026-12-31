@@ -1,0 +1,33 @@
+# Canais que ficam fora da lista por serem normalmente de TV por assinatura.
+# Um código por linha. Para trazer um canal de volta, apague a linha dele.
+AXN.br
+Arte1.br
+BandNews.br
+BandSports.br
+Combate.br
+ComedyCentralBrasil.br
+ESPN.br
+ESPN3.br
+ESPN4.br
+FishTV.br
+GNT.br
+GloboNews.br
+GloboplayNovelas.br
+Gloob.br
+History.br
+NickOnline.br
+NickOnlineBobEsponja.br
+Nickelodeon.br
+SonyChannel.br
+SonyMovies.br
+SporTV2.br
+SporTV3.br
+TCM10HD.br
+TVRaTimBum.br
+TelecineAction.br
+TelecineCult.br
+TelecineFun.br
+TelecinePremium.br
+TelecineTouch.br
+TooncastBrasil.br
+WooHoo.br
