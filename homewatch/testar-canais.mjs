@@ -80,7 +80,9 @@ async function download(url, link, signal, maxBytes) {
   const response = await fetch(url, { headers, signal })
   if (!response.ok) {
     await response.body?.cancel()
-    throw new Error(`HTTP ${response.status}`)
+    const error = new Error(`HTTP ${response.status}`)
+    if (response.status === 429) error.retryAfter = Number(response.headers.get('retry-after')) || 0
+    throw error
   }
   const chunks = []
   let size = 0
@@ -149,7 +151,41 @@ export async function checkLink(link, timeout = TIMEOUT) {
     return { ok: true, format: 'hls' }
   } catch (err) {
     if (signal.aborted) return { ok: false, reason: 'demorou demais' }
-    return { ok: false, reason: err.cause?.code ?? err.message }
+    return { ok: false, reason: err.cause?.code ?? err.message, retryAfter: err.retryAfter }
+  }
+}
+
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+
+// Espaça os pedidos a um mesmo servidor. Se ele responder "pedidos demais" (HTTP 429),
+// espera o tempo que ele pedir e segue mais devagar dali em diante.
+export function createTester({ check = checkLink, interval = 250, slowInterval = 2000, pause = 15000, tries = 5 } = {}) {
+  const hosts = new Map()
+  const waitTurn = async host => {
+    for (;;) {
+      const wait = host.next - Date.now()
+      if (wait <= 0) break
+      await sleep(wait)
+    }
+    host.next = Date.now() + host.interval
+  }
+  return async link => {
+    const name = new URL(link.url).host
+    if (!hosts.has(name)) hosts.set(name, { next: 0, interval })
+    const host = hosts.get(name)
+    let result
+    let failures = 0
+    for (let attempt = 1; attempt <= tries && failures < 2; attempt++) {
+      await waitTurn(host)
+      result = await check(link)
+      if (result.ok) return result
+      if (result.reason === 'HTTP 429') {
+        host.interval = slowInterval
+        const wait = result.retryAfter ? Math.min(result.retryAfter * 1000, 120000) : pause
+        host.next = Math.max(host.next, Date.now() + wait)
+      } else failures++
+    }
+    return result
   }
 }
 
@@ -272,9 +308,9 @@ async function main() {
   const good = []
   const report = []
   let done = 0
+  const testLink = createTester()
   const test = async link => {
-    let result = await checkLink(link)
-    if (!result.ok) result = await checkLink(link)
+    const result = await testLink(link)
     if (result.ok) good.push({ link, format: result.format })
     report.push(`${result.ok ? 'FUNCIONA' : 'FALHOU'}\t${link.name}\t${result.reason ?? ''}\t${link.url}`)
     done++

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import http from 'node:http'
 import { after, before, test } from 'node:test'
-import { buildChannels, checkLink, parsePlaylist, selectLinks, toM3U } from './testar-canais.mjs'
+import { buildChannels, checkLink, createTester, parsePlaylist, selectLinks, toM3U } from './testar-canais.mjs'
 
 const ts = Buffer.alloc(188 * 4)
 for (let i = 0; i < 4; i++) ts[i * 188] = 0x47
@@ -81,4 +81,24 @@ test('junta links repetidos e escolhe a melhor qualidade', () => {
     toM3U(channels),
     '#EXTM3U\n#EXTINF:-1 tvg-id="A.br" group-title="Notícias",Canal A\n#EXTVLCOPT:http-referrer=http://r\nhttp://a/2\n'
   )
+})
+
+test('vai mais devagar quando o servidor recusa por excesso de pedidos', async () => {
+  let last = 0
+  const check = async () => {
+    const now = Date.now()
+    const tooFast = now - last < 25
+    last = now
+    return tooFast ? { ok: false, reason: 'HTTP 429' } : { ok: true }
+  }
+  const run = createTester({ check, interval: 0, slowInterval: 40, pause: 40 })
+  const results = await Promise.all(Array.from({ length: 8 }, () => run({ url: 'http://a.test/x' })))
+  assert.ok(results.every(r => r.ok))
+})
+
+test('desiste de um link quebrado depois de duas tentativas', async () => {
+  let calls = 0
+  const run = createTester({ check: async () => (calls++, { ok: false, reason: 'HTTP 404' }), interval: 0 })
+  assert.equal((await run({ url: 'http://a.test/x' })).ok, false)
+  assert.equal(calls, 2)
 })
